@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian Clock</title>
+<meta name="description" content="Live local time and a one-time device clock check.">
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101621;color:#f3f1eb;--muted:#adb8ca;--line:#344153;--accent:#ffc374}
+*{box-sizing:border-box}body{margin:0}main,header>div,footer{width:min(1120px,calc(100% - 40px));margin:auto}
+header{border-bottom:1px solid var(--line)}header>div{min-height:78px;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{display:flex;align-items:center;gap:12px;font-size:1.22rem;font-weight:700}.mark{display:grid;place-items:center;width:35px;height:35px;border:1px solid #806643;border-radius:50%;color:var(--accent)}.mark::before{content:"";width:7px;height:9px;border-left:2px solid;border-bottom:2px solid;transform:translate(3px,-3px)}
+button{background:#1c2738;border:1px solid var(--line);border-radius:7px;padding:9px 13px;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}button:hover{background:#27374e}button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.hero{margin:35px 0 30px;padding:clamp(22px,5vw,65px);border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 90% 0%,#263953 0%,transparent 64%),#182333}
+.kicker{margin:0 0 10px;color:var(--accent);font-size:.875rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}h1{font-size:clamp(1.3rem,3vw,2.1rem);margin:0;font-weight:600}.clock{display:flex;align-items:baseline;gap:clamp(6px,2vw,20px);margin:15px 0 5px;white-space:nowrap}.digits{font-size:clamp(2.7rem,11vw,9rem);font-weight:650;letter-spacing:-.07em;line-height:1.15;font-variant-numeric:tabular-nums}.period{font-size:clamp(1rem,3vw,2.1rem);color:var(--accent);font-weight:650}.date{margin:12px 0 0;font-size:clamp(1rem,2.3vw,1.35rem)}.muted{color:var(--muted)}.zone{margin:8px 0 0}
+.sync{border-top:1px solid var(--line);margin-top:29px;padding-top:22px}.sync h2{font-size:1.1rem;margin:0 0 8px}.sync p{margin:5px 0;line-height:1.5}.world h2{font-size:1.25rem;margin:0 0 15px}.cities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px}.city{padding:15px;border:1px solid var(--line);border-radius:10px;background:#151f2d}.city p{margin:0 0 6px}.city time{display:block;font-variant-numeric:tabular-nums;font-size:1.15rem;font-weight:630}.city small{display:block;margin-top:4px;font-size:.875rem;color:var(--muted)}footer{padding:24px 0 32px;color:var(--muted);font-size:.9rem;line-height:1.5}
+@media(max-width:420px){main,header>div,footer{width:calc(100% - 26px)}.hero{padding:18px}.clock{gap:8px}.digits{font-size:clamp(2.4rem,11.3vw,3.8rem)}}
+
+.tools{display:flex;gap:12px;align-items:center}.search{position:relative;width:clamp(175px,34vw,390px)}.search input{width:100%;padding:10px 13px;background:#1c2738;border:1px solid var(--line);border-radius:7px;color:inherit;font:inherit}.search input:focus-visible{outline:2px solid var(--accent)}.search input::placeholder{color:var(--muted)}
+.suggestions{position:absolute;z-index:2;inset:calc(100% + 7px) 0 auto;background:#202d40;border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:min(50vh,385px);box-shadow:0 12px 28px #0007}.suggestions p{padding:12px 14px;margin:0}.suggestions ul{list-style:none;margin:0;padding:0}.suggestions li{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px 13px;cursor:pointer}.suggestions li+li{border-top:1px solid var(--line)}.suggestions li:hover,.suggestions li[aria-selected="true"]{background:#334762}.suggestions small{grid-column:1;color:var(--muted);font-size:.875rem}.suggestions time{grid-column:2;grid-row:1/3;align-self:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.calendar{margin:7px 0 0;color:var(--accent);line-height:1.5}.calendar a,footer a{color:inherit;text-underline-offset:3px}.back{font-size:.875rem;margin:0 0 12px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:650px){header>div{flex-wrap:wrap;padding:12px 0}.tools{width:100%}.search{flex:1;min-width:0}}
+</style>
+</head>
+<body>
+<header><div><div class="brand"><span class="mark" aria-hidden="true"></span>Meridian Clock</div><div class="tools"><div class="search" id="search">
+<label class="sr-only" for="place-search">Search cities and towns</label>
+<input id="place-search" type="search" placeholder="Search cities and towns" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="place-results">
+<div class="suggestions" id="suggestions" hidden><p id="search-status" role="status" hidden></p><ul id="place-results" role="listbox" aria-label="Places"></ul></div>
+</div><button id="format" type="button" aria-pressed="false">24-hour time</button></div></div></header>
+<main>
+<section class="hero" aria-labelledby="place">
+<button class="back" id="back" type="button" hidden>Back to local time</button>
+<p class="kicker" id="clock-label">Local time</p>
+<h1 id="place">Detecting your location…</h1>
+<div class="clock" aria-label="Current local time"><time class="digits" id="clock">--:--:--</time><span class="period" id="period"></span></div>
+<p class="date" id="date"></p>
+<p class="calendar" id="calendar" hidden></p>
+<p class="zone muted" id="zone"></p>
+<div class="sync">
+<h2>Device clock check</h2>
+<div role="status"><p id="result">Checking your device clock…</p><p class="muted" id="detail"></p></div>
+</div>
+</section>
+<section class="world"><h2>World clocks</h2><div class="cities" id="cities"></div></section>
+</main>
+<footer>Location is estimated from your connection when available. The clock check runs once per page load. Place data from <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> and <a href="https://www.geonames.org/">GeoNames</a>.</footer>
+<script>
+const byId = id => document.getElementById(id);
+const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+let local = { zone: deviceZone, label: deviceZone.split('/').pop().replaceAll('_', ' '), country: '' };
+let selected;
+let zone = deviceZone;
+let calendarDate;
+let calendarPlace;
+let calendarKey;
+let calendarFormat;
+let offsetFormat;
+const holidaysByYear = new Map();
+// Selected recurring dates from the United Nations international observance calendar.
+const observances = {
+  '01-27': 'International Day of Commemoration in Memory of the Victims of the Holocaust',
+  '03-08': 'International Women’s Day',
+  '03-22': 'World Water Day',
+  '04-22': 'International Mother Earth Day',
+  '06-05': 'World Environment Day',
+  '06-20': 'World Refugee Day',
+  '07-30': 'International Day of Friendship',
+  '08-12': 'International Youth Day',
+  '09-21': 'International Day of Peace',
+  '10-24': 'United Nations Day',
+  '11-20': 'World Children’s Day',
+  '12-01': 'World AIDS Day',
+  '12-02': 'International Day for the Abolition of Slavery',
+  '12-03': 'International Day of Persons with Disabilities',
+  '12-04': 'International Day of Banks',
+  '12-10': 'Human Rights Day',
+};
+let hour24 = false;
+let reference;
+let tickTimer;
+let localFormat;
+let dateFormat;
+let zoneFormat;
+const cities = [
+  ['Los Angeles', 'America/Los_Angeles'], ['New York', 'America/New_York'],
+  ['London', 'Europe/London'], ['Paris', 'Europe/Paris'],
+  ['Beijing', 'Asia/Shanghai'], ['Tokyo', 'Asia/Tokyo']
+].map(([name, timeZone]) => {
+  const tile = document.createElement('div');
+  tile.className = 'city';
+  const label = document.createElement('p');
+  label.textContent = name;
+  const clock = document.createElement('time');
+  const day = document.createElement('small');
+  tile.append(label, clock, day);
+  byId('cities').append(tile);
+  return { timeZone, clock, day, dayFormat: new Intl.DateTimeFormat('en-US', {
+    timeZone, weekday: 'short', month: 'short', day: 'numeric'
+  }) };
+});
+
+function setFormatters() {
+  const hours = { hourCycle: hour24 ? 'h23' : 'h12', hour: '2-digit', minute: '2-digit' };
+  localFormat = new Intl.DateTimeFormat('en-US', { ...hours, timeZone: zone, second: '2-digit' });
+  dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'full' });
+  calendarFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  offsetFormat = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' });
+  zoneFormat = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'long' });
+  for (const city of cities) {
+    city.format = new Intl.DateTimeFormat('en-US', { ...hours, timeZone: city.timeZone });
+  }
+}
+
+function tick() {
+  clearTimeout(tickTimer);
+  const epoch = reference ? reference.epoch + performance.now() - reference.monotonic : Date.now();
+  const now = new Date(epoch);
+  const parts = localFormat.formatToParts(now);
+  byId('clock').textContent = parts.filter(part => ['hour', 'minute', 'second'].includes(part.type))
+    .map(part => part.value).join(':');
+  byId('period').textContent = parts.find(part => part.type === 'dayPeriod')?.value || '';
+  byId('date').textContent = dateFormat.format(now);
+  const zoneName = zoneFormat.formatToParts(now).find(part => part.type === 'timeZoneName').value;
+  const offset = offsetFormat.formatToParts(now).find(part => part.type === 'timeZoneName').value.replace('GMT', 'UTC');
+  byId('zone').textContent = [zoneName, offset, zone].filter((item, index, items) => items.indexOf(item) === index).join(' · ');
+  updateCalendar(now);
+  for (const item of matches) item.clock.textContent = formatPlaceTime(item.place.zone, now);
+  for (const { clock, day, format, dayFormat } of cities) {
+    clock.textContent = format.format(now);
+    day.textContent = dayFormat.format(now);
+  }
+  tickTimer = setTimeout(tick, 1000 - ((epoch % 1000 + 1000) % 1000) + 10);
+}
+
+byId('format').addEventListener('click', () => {
+  hour24 = !hour24;
+  byId('format').setAttribute('aria-pressed', String(hour24));
+  setFormatters();
+  tick();
+});
+
+async function checkClock() {
+  const wallStart = Date.now();
+  const start = performance.now();
+  try {
+    const response = await fetch('/api/time', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (!response.ok) throw new Error('Time endpoint failed');
+    const { epoch, location } = await response.json();
+    const end = performance.now();
+    if (location?.zone) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: location.zone });
+        local = { ...location, label: location.label || location.zone };
+      } catch {
+        // Keep the browser time zone when the network time zone is unsupported.
+      }
+    }
+    if (!Number.isFinite(epoch)) throw new Error('Time sample unavailable');
+    const halfTrip = (end - start) / 2;
+    const offset = wallStart + halfTrip - epoch;
+    const uncertainty = halfTrip + 5;
+    reference = { epoch: epoch + halfTrip, monotonic: end };
+    if (Math.abs(offset) + uncertainty <= 1000) {
+      byId('result').textContent = 'Your device clock is within 1 second of server time.';
+    } else if (Math.abs(offset) > uncertainty) {
+      byId('result').textContent = 'Your device clock is about ' +
+        (Math.abs(offset) / 1000).toFixed(2) + ' seconds ' + (offset > 0 ? 'ahead.' : 'behind.');
+    } else {
+      byId('result').textContent = 'The connection was too slow to confirm sync within 1 second.';
+    }
+    byId('detail').textContent = 'Estimated network uncertainty ±' +
+      (Math.ceil(uncertainty) / 1000).toFixed(3) + ' s.';
+  } catch {
+    byId('result').textContent = 'The clock check is unavailable.';
+    byId('detail').textContent = 'Showing device time. Refresh the page to try again.';
+  }
+  showPlace(selected);
+}
+
+function showPlace(place) {
+  selected = place;
+  const location = selected || local;
+  zone = location.zone;
+  byId('place').textContent = location.label;
+  byId('clock-label').textContent = selected ? 'Time in selected place' : 'Local time';
+  byId('back').hidden = !selected;
+  setFormatters();
+  tick();
+}
+
+function renderCalendar(names, observance) {
+  const calendar = byId('calendar');
+  calendar.replaceChildren();
+  if (names.length) calendar.append(names.join(' · '));
+  if (observance) {
+    if (names.length) calendar.append(' · ');
+    const link = document.createElement('a');
+    link.href = observance === observances['12-03']
+      ? 'https://www.un.org/en/observances/day-of-persons-with-disabilities/'
+      : 'https://www.un.org/en/observances/list-days-weeks';
+    link.textContent = observance;
+    calendar.append(link);
+  }
+  calendar.hidden = !names.length && !observance;
+}
+
+function updateCalendar(now) {
+  const location = selected || local;
+  const parts = Object.fromEntries(calendarFormat.formatToParts(now).map(({ type, value }) => [type, value]));
+  const date = [parts.year, parts.month, parts.day].join('-');
+  if (calendarDate === date && calendarPlace === location) return;
+  calendarDate = date;
+  calendarPlace = location;
+  const year = date.slice(0, 4);
+  const country = location.country;
+  const key = country + '-' + date;
+  calendarKey = key;
+  const observance = observances[date.slice(5)];
+  renderCalendar([], observance);
+  if (!country) return;
+
+  const cacheKey = country + '-' + year;
+  if (!holidaysByYear.has(cacheKey)) {
+    const params = new URLSearchParams({ country, year });
+    holidaysByYear.set(cacheKey, fetch('/api/holidays?' + params)
+      .then(response => {
+        if (!response.ok) throw new Error('Holiday lookup unavailable');
+        return response.json();
+      })
+      .catch(() => {
+        holidaysByYear.delete(cacheKey);
+        return [];
+      }));
+  }
+  holidaysByYear.get(cacheKey).then(days => {
+    if (calendarKey === key) renderCalendar(days.filter(day => day.date === date).map(day => day.name), observance);
+  });
+}
+
+const input = byId('place-search');
+const suggestions = byId('suggestions');
+const list = byId('place-results');
+const status = byId('search-status');
+const previewFormats = new Map();
+let matches = [];
+let active = -1;
+let searchTimer;
+let searchRequest;
+
+function formatPlaceTime(timeZone, now) {
+  const key = timeZone + ':' + hour24;
+  if (!previewFormats.has(key)) {
+    previewFormats.set(key, new Intl.DateTimeFormat('en-US', {
+      timeZone, hour: 'numeric', minute: '2-digit', hourCycle: hour24 ? 'h23' : 'h12',
+    }));
+  }
+  return previewFormats.get(key).format(now);
+}
+
+function showSuggestions(open) {
+  suggestions.hidden = !open;
+  input.setAttribute('aria-expanded', String(open));
+}
+
+function stopSearch() {
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  showSuggestions(false);
+  selectOption(-1);
+}
+
+function selectOption(index) {
+  active = index;
+  matches.forEach(({ option }, position) => option.setAttribute('aria-selected', String(position === index)));
+  if (index < 0) input.removeAttribute('aria-activedescendant');
+  else {
+    input.setAttribute('aria-activedescendant', matches[index].option.id);
+    matches[index].option.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function choosePlace(place) {
+  stopSearch();
+  input.value = '';
+  showPlace(place);
+  input.focus();
+}
+
+function setSearchStatus(message) {
+  status.textContent = message;
+  status.hidden = !message;
+}
+
+async function search(query) {
+  const request = new AbortController();
+  searchRequest = request;
+  try {
+    const response = await fetch('/api/places?' + new URLSearchParams({ q: query }), {
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error('Place lookup unavailable');
+    const places = await response.json();
+    if (request.signal.aborted) return;
+    matches = places.flatMap((place, index) => {
+      let time;
+      try {
+        const epoch = reference ? reference.epoch + performance.now() - reference.monotonic : Date.now();
+        time = formatPlaceTime(place.zone, new Date(epoch));
+      } catch {
+        return [];
+      }
+      const option = document.createElement('li');
+      option.id = 'place-option-' + index;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      const label = document.createElement('span');
+      const zoneLabel = document.createElement('small');
+      const clock = document.createElement('time');
+      label.textContent = place.label;
+      zoneLabel.textContent = place.zone;
+      clock.textContent = time;
+      option.append(label, zoneLabel, clock);
+      option.addEventListener('mousedown', event => event.preventDefault());
+      option.addEventListener('click', () => choosePlace(place));
+      list.append(option);
+      return [{ place, option, clock }];
+    });
+    setSearchStatus(matches.length ? '' : 'No places found.');
+  } catch {
+    if (!request.signal.aborted) setSearchStatus('Search unavailable. Try again.');
+  }
+}
+
+input.addEventListener('input', () => {
+  stopSearch();
+  list.replaceChildren();
+  matches = [];
+  const query = input.value.trim();
+  if (query.length < 2) return;
+  showSuggestions(true);
+  setSearchStatus('Searching…');
+  searchTimer = setTimeout(() => search(query), 250);
+});
+
+input.addEventListener('keydown', event => {
+  if (event.key === 'Escape') stopSearch();
+  if (suggestions.hidden || !matches.length) return;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const delta = event.key === 'ArrowDown' ? 1 : -1;
+    selectOption(active < 0 && delta < 0 ? matches.length - 1 : (active + delta + matches.length) % matches.length);
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    choosePlace(matches[Math.max(active, 0)].place);
+  }
+});
+input.addEventListener('blur', stopSearch);
+byId('back').addEventListener('click', () => {
+  showPlace(undefined);
+  input.focus();
+});
+
+setFormatters();
+tick();
+checkClock();
+</script>
+</body>
+</html>
