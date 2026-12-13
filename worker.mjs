@@ -43,7 +43,7 @@ export default {
       const label = labelFor(city, region, countryName);
       return Response.json({
         epoch: Date.now(),
-        location: timezone ? { zone: timezone, label, country } : null,
+        location: city || country || timezone ? { city, zone: timezone, label, country } : null,
       }, { headers: { 'Cache-Control': 'no-store' } });
     }
     try {

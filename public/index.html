@@ -43,11 +43,12 @@ button{background:#1c2738;border:1px solid var(--line);border-radius:7px;padding
 </section>
 <section class="world"><h2>World clocks</h2><div class="cities" id="cities"></div></section>
 </main>
-<footer>Location is estimated from your connection when available. The clock check runs once per page load. Place data from <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> and <a href="https://www.geonames.org/">GeoNames</a>.</footer>
+<footer>Allow browser location access to show your city. City lookup uses <a href="https://www.bigdatacloud.com/docs/api/free-reverse-geocode-to-city-api">BigDataCloud</a>. <a id="open-clock" target="_blank" rel="noopener" hidden>Open the clock in its own tab to allow location access.</a> The clock check runs once per page load. Place data from <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> and <a href="https://www.geonames.org/">GeoNames</a>.</footer>
 <script>
 const byId = id => document.getElementById(id);
 const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-let local = { zone: deviceZone, label: deviceZone.split('/').pop().replaceAll('_', ' '), country: '' };
+let local = { zone: deviceZone, label: 'Your local time zone', country: '' };
+let devicePlace;
 let selected;
 let zone = deviceZone;
 let calendarDate;
@@ -147,13 +148,11 @@ async function checkClock() {
     if (!response.ok) throw new Error('Time endpoint failed');
     const { epoch, location } = await response.json();
     const end = performance.now();
-    if (location?.zone) {
-      try {
-        new Intl.DateTimeFormat('en-US', { timeZone: location.zone });
-        local = { ...location, label: location.label || location.zone };
-      } catch {
-        // Keep the browser time zone when the network time zone is unsupported.
-      }
+    if (!devicePlace && location?.country) {
+      local = { ...local, country: location.country };
+    }
+    if (!devicePlace && location?.city) {
+      local = { ...local, label: location.label, estimated: true };
     }
     if (!Number.isFinite(epoch)) throw new Error('Time sample unavailable');
     const halfTrip = (end - start) / 2;
@@ -182,7 +181,8 @@ function showPlace(place) {
   const location = selected || local;
   zone = location.zone;
   byId('place').textContent = location.label;
-  byId('clock-label').textContent = selected ? 'Time in selected place' : 'Local time';
+  byId('clock-label').textContent = selected ? 'Time in selected place'
+    : local.estimated ? 'Local time · estimated location' : 'Local time';
   byId('back').hidden = !selected;
   setFormatters();
   tick();
@@ -361,9 +361,45 @@ byId('back').addEventListener('click', () => {
   input.focus();
 });
 
-setFormatters();
-tick();
+function offerStandaloneClock() {
+  if (window.top === window) return;
+  const link = byId('open-clock');
+  link.href = window.location.origin + '/';
+  link.hidden = false;
+}
+
+function detectDevicePlace() {
+  if (!navigator.geolocation) {
+    offerStandaloneClock();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    try {
+      const params = new URLSearchParams({
+        latitude: coords.latitude.toFixed(3),
+        longitude: coords.longitude.toFixed(3),
+        localityLanguage: 'en',
+      });
+      const response = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?' + params, {
+        signal: AbortSignal.timeout(6500),
+        referrerPolicy: 'no-referrer',
+      });
+      if (!response.ok) return;
+      const { city, locality, principalSubdivision, countryName, countryCode } = await response.json();
+      if (!locality && !city) return;
+      const label = [...new Set([locality || city, principalSubdivision, countryName].filter(Boolean))].join(', ');
+      devicePlace = { zone: deviceZone, label, country: countryCode || local.country };
+      local = devicePlace;
+      if (!selected) showPlace(undefined);
+    } catch {
+      // Keep the local time zone or the approximate network location.
+    }
+  }, offerStandaloneClock, { timeout: 8000, maximumAge: 60000 });
+}
+
+showPlace(undefined);
 checkClock();
+detectDevicePlace();
 </script>
 </body>
 </html>
